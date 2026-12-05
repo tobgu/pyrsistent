@@ -91,6 +91,25 @@ def test_create_ignore_extra_false():
         _ = ARecord.create({'x': 1, 'y': 'foo', 'z': None})
 
 
+def test_create_does_not_accept_internal_fields():
+    class MandatoryRecord(PRecord):
+        x = field(type=int, mandatory=True)
+
+    for source_data in ({'_precord_size': 1, '_precord_buckets': [[['x', 'not an int']]]},
+                        {'x': 1, '_factory_fields': []},
+                        {'x': 1, '_ignore_extra': True}):
+        with pytest.raises(AttributeError):
+            _ = MandatoryRecord.create(source_data)
+
+        with pytest.raises((AttributeError, TypeError)):
+            _ = MandatoryRecord(**source_data)
+
+
+def test_create_does_not_accept_internal_fields_in_sub_record():
+    with pytest.raises(AttributeError):
+        _ = Hierarchy.create({'point1': {'_precord_size': 1, '_precord_buckets': [[['x', 'not an int']]]}})
+
+
 def test_correct_assignment():
     r = ARecord(x=1, y='foo')
     r2 = r.set('x', 2.0)

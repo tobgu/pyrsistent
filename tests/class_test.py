@@ -49,6 +49,15 @@ def test_create_ignore_extra_true():
     assert isinstance(h, Hierarchy)
 
 
+def test_create_does_not_accept_internal_fields():
+    for source_data in ({'x': 5, '_factory_fields': []}, {'x': 5, 'ignore_extra': True}):
+        with pytest.raises(AttributeError):
+            _ = Point.create(source_data)
+
+        with pytest.raises((AttributeError, TypeError)):
+            _ = Point(**source_data)
+
+
 def test_evolve_pclass_instance():
     p = Point(x=1, y=2)
     p2 = p.set(x=p.x+2)

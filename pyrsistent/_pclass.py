@@ -1,6 +1,7 @@
 from pyrsistent._checked_types import (InvariantException, CheckedType, _restore_pickle, store_invariants)
 from pyrsistent._field_common import (
-    set_fields, check_type, is_field_ignore_extra_complaint, PFIELD_NO_INITIAL, serialize, check_global_invariants
+    set_fields, check_type, is_field_ignore_extra_complaint, pop_internals, PFIELD_NO_INITIAL, serialize,
+    check_global_invariants, _Internals
 )
 from pyrsistent._transformations import transform
 
@@ -45,8 +46,9 @@ class PClass(CheckedType, metaclass=PClassMeta):
     """
     def __new__(cls, **kwargs):    # Support *args?
         result = super(PClass, cls).__new__(cls)
-        factory_fields = kwargs.pop('_factory_fields', None)
-        ignore_extra = kwargs.pop('ignore_extra', None)
+        internals = pop_internals(kwargs)
+        factory_fields = internals.factory_fields
+        ignore_extra = internals.ignore_extra
         missing_fields = []
         invariant_errors = []
         for name, field in cls._pclass_fields.items():
@@ -109,7 +111,7 @@ class PClass(CheckedType, metaclass=PClassMeta):
                 if value is not _MISSING_VALUE:
                     kwargs[key] = value
 
-        return self.__class__(_factory_fields=factory_fields, **kwargs)
+        return self.__class__(_pyrsistent_internals=_Internals(factory_fields), **kwargs)
 
     @classmethod
     def create(cls, kwargs, _factory_fields=None, ignore_extra=False):
@@ -126,7 +128,7 @@ class PClass(CheckedType, metaclass=PClassMeta):
         if ignore_extra:
             kwargs = {k: kwargs[k] for k in cls._pclass_fields if k in kwargs}
 
-        return cls(_factory_fields=_factory_fields, ignore_extra=ignore_extra, **kwargs)
+        return cls(_pyrsistent_internals=_Internals(_factory_fields, ignore_extra), **kwargs)
 
     def serialize(self, format=None):
         """
@@ -247,8 +249,8 @@ class _PClassEvolver(object):
 
     def persistent(self):
         if self._pclass_evolver_data_is_dirty:
-            return self._pclass_evolver_original.__class__(_factory_fields=self._factory_fields,
-                                                           **self._pclass_evolver_data)
+            return self._pclass_evolver_original.__class__(
+                _pyrsistent_internals=_Internals(self._factory_fields), **self._pclass_evolver_data)
 
         return self._pclass_evolver_original
 
