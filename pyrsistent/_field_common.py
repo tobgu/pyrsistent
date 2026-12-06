@@ -64,6 +64,41 @@ def is_field_ignore_extra_complaint(type_cls, field, ignore_extra):
     return 'ignore_extra' in inspect.signature(field.factory).parameters
 
 
+_INTERNALS_KEY = '_pyrsistent_internals'
+
+
+class _Internals(object):
+    """
+    Carrier for the construction parameters that PRecord and PClass pass to themselves.
+
+    These parameters share the keyword mapping with the field data, and that mapping is
+    often an untrusted document handed to create(), so they are only accepted when the
+    value is an instance of this private class. A mapping of plain data cannot produce
+    one, which keeps `_factory_fields` and `ignore_extra` out of reach of the caller's
+    document.
+    """
+    __slots__ = ('factory_fields', 'ignore_extra')
+
+    def __init__(self, factory_fields=None, ignore_extra=False):
+        self.factory_fields = factory_fields
+        self.ignore_extra = ignore_extra
+
+
+_NO_INTERNALS = _Internals()
+
+
+def pop_internals(kwargs):
+    """
+    Take the internal construction parameters out of a keyword mapping.
+
+    Anything that is not an _Internals instance is left in place so that it is reported
+    as the unknown field it is.
+    """
+    if type(kwargs.get(_INTERNALS_KEY)) is _Internals:
+        return kwargs.pop(_INTERNALS_KEY)
+
+    return _NO_INTERNALS
+
 
 class _PField(object):
     __slots__ = ('type', 'invariant', 'initial', 'mandatory', '_factory', 'serializer')

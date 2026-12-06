@@ -1,7 +1,8 @@
 from typing import Any
 from pyrsistent._checked_types import CheckedType, _restore_pickle, InvariantException, store_invariants
 from pyrsistent._field_common import (
-    set_fields, check_type, is_field_ignore_extra_complaint, PFIELD_NO_INITIAL, serialize, check_global_invariants
+    set_fields, check_type, is_field_ignore_extra_complaint, pop_internals, PFIELD_NO_INITIAL, serialize,
+    check_global_invariants, _Internals
 )
 from pyrsistent._pmap import PMap, pmap
 
@@ -26,22 +27,23 @@ class PRecord(PMap[str, Any], CheckedType, metaclass=_PRecordMeta):
 
     More documentation and examples of PRecord usage is available at https://github.com/tobgu/pyrsistent
     """
-    def __new__(cls, **kwargs):
-        # Hack total! If these two special attributes exist that means we can create
-        # ourselves. Otherwise we need to go through the Evolver to create the structures
-        # for us.
-        if '_precord_size' in kwargs and '_precord_buckets' in kwargs:
-            return super(PRecord, cls).__new__(cls, kwargs['_precord_size'], kwargs['_precord_buckets'])
+    @classmethod
+    def _from_buckets(cls, size, buckets):
+        # Build an instance straight from a PMap that the evolver has already put
+        # together. Reachable by name only, never through the keyword mapping that
+        # carries field data.
+        return super(PRecord, cls).__new__(cls, size, buckets)
 
-        factory_fields = kwargs.pop('_factory_fields', None)
-        ignore_extra = kwargs.pop('_ignore_extra', False)
+    def __new__(cls, **kwargs):
+        internals = pop_internals(kwargs)
         initial_values = kwargs
         if cls._precord_initial_values:
             initial_values = dict((k, v() if callable(v) else v)
                                   for k, v in cls._precord_initial_values.items())
             initial_values.update(kwargs)
 
-        e = _PRecordEvolver(cls, pmap(pre_size=len(cls._precord_fields)), _factory_fields=factory_fields, _ignore_extra=ignore_extra)
+        e = _PRecordEvolver(cls, pmap(pre_size=len(cls._precord_fields)),
+                            _factory_fields=internals.factory_fields, _ignore_extra=internals.ignore_extra)
         for k, v in initial_values.items():
             e[k] = v
 
@@ -85,7 +87,7 @@ class PRecord(PMap[str, Any], CheckedType, metaclass=_PRecordMeta):
         if ignore_extra:
             kwargs = {k: kwargs[k] for k in cls._precord_fields if k in kwargs}
 
-        return cls(_factory_fields=_factory_fields, _ignore_extra=ignore_extra, **kwargs)
+        return cls(_pyrsistent_internals=_Internals(_factory_fields, ignore_extra), **kwargs)
 
     def __reduce__(self):
         # Pickling support
@@ -144,7 +146,7 @@ class _PRecordEvolver(PMap._Evolver):
         pm = super(_PRecordEvolver, self).persistent()
 
         if is_dirty or not isinstance(pm, cls):
-            result = cls(_precord_buckets=pm._buckets, _precord_size=pm._size)
+            result = cls._from_buckets(pm._size, pm._buckets)
         else:
             result = pm
 
