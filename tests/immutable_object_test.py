@@ -65,3 +65,15 @@ def test_derived_class_with_new():
     d2 = d.set(x=3)
 
     assert d2.x == 3
+
+
+@pytest.mark.parametrize('name', ['Point X', 'Point-1', 'class', "Pt'"])
+def test_rejects_invalid_type_name(name):
+    with pytest.raises(ValueError):
+        immutable('x, y', name=name)
+
+
+@pytest.mark.parametrize('members', [['x', "y'"], ['a b'], ['class'], ['x', 'y); z=(']])
+def test_rejects_invalid_member_name(members):
+    with pytest.raises(ValueError):
+        immutable(members, name='Point')
