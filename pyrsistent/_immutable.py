@@ -1,4 +1,5 @@
 import sys
+from keyword import iskeyword
 
 
 def immutable(members='', name='Immutable', verbose=False):
@@ -48,6 +49,17 @@ def immutable(members='', name='Immutable', verbose=False):
 
     if isinstance(members, str):
         members = members.replace(',', ' ').split()
+
+    # name and members are interpolated into the class source that is exec'd
+    # below, so anything that is not a plain identifier either breaks out of the
+    # template or is compiled as code. namedtuple validates the field names it is
+    # given but it receives a fixed type name, so `name` is never checked. Reject
+    # non-identifiers here, the same way namedtuple does for its own names.
+    for identifier in [name, *members]:
+        if not isinstance(identifier, str) or not identifier.isidentifier():
+            raise ValueError('Type names and field names must be valid identifiers: %r' % (identifier,))
+        if iskeyword(identifier):
+            raise ValueError('Type names and field names cannot be a keyword: %r' % (identifier,))
 
     def frozen_member_test():
         frozen_members = ["'%s'" % f for f in members if f.endswith('_')]
